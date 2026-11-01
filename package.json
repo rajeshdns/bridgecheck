@@ -1,0 +1,27 @@
+{
+  "name": "bridgecheck",
+  "version": "0.1.1",
+  "description": "Vendor-neutral tester for API-to-MCP bridges: checks that the MCP tools a bridge generates are faithful to, and as safe as, the API they wrap.",
+  "type": "module",
+  "bin": {
+    "bridgecheck": "./src/cli.ts"
+  },
+  "scripts": {
+    "check": "node src/cli.ts",
+    "demo": "node src/cli.ts --spec fixtures/petstore.json --stdio \"node fixtures/drifted-server.ts\"",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "openapi",
+    "contract-testing",
+    "api-governance",
+    "ai-agents"
+  ],
+  "license": "Apache-2.0"
+}
