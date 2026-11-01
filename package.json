@@ -1,6 +1,6 @@
 {
   "name": "bridgecheck",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Vendor-neutral tester for API-to-MCP bridges: checks that the MCP tools a bridge generates are faithful to, and as safe as, the API they wrap.",
   "type": "module",
   "bin": {

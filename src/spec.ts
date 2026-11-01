@@ -55,6 +55,43 @@ function fallbackId(method: string, path: string): string {
   return `${method}_${slug}`;
 }
 
+/** Flatten "allOf" into one schema so checks can compare plain properties. */
+export function mergeAllOf(schema: JsonSchema): JsonSchema {
+  const parts = schema.allOf as JsonSchema[] | undefined;
+  if (!Array.isArray(parts)) return schema;
+  const { allOf: _ignored, ...rest } = schema;
+  const merged: JsonSchema = { ...rest, properties: { ...(rest.properties ?? {}) }, required: [...(rest.required ?? [])] };
+  for (const part of parts.map(mergeAllOf)) {
+    merged.type ??= part.type;
+    Object.assign(merged.properties!, part.properties ?? {});
+    merged.required!.push(...(part.required ?? []).filter((r) => !merged.required!.includes(r)));
+  }
+  if (!merged.required!.length) delete merged.required;
+  return merged;
+}
+
+const BINARY = /^(application\/octet-stream|application\/pdf|image\/|audio\/|video\/)/;
+const FORM = /^(multipart\/form-data|application\/x-www-form-urlencoded)/;
+
+/**
+ * Choose the request body a bridge is most likely to expose: JSON first, then form data,
+ * then binary uploads (represented as a binary string schema).
+ */
+function pickBody(content: Record<string, any> | undefined): { schema: JsonSchema; mediaType: string } | undefined {
+  if (!content) return undefined;
+  const types = Object.keys(content);
+  const json = types.find((t) => t === "application/json" || /^application\/[\w.+-]*\+json/.test(t));
+  const form = types.find((t) => FORM.test(t));
+  const binary = types.find((t) => BINARY.test(t));
+  const mediaType = json ?? form ?? binary ?? types[0];
+  if (!mediaType) return undefined;
+  if (mediaType === binary && !json && !form) {
+    return { schema: { type: "string", format: "binary" }, mediaType };
+  }
+  const schema = content[mediaType]?.schema as JsonSchema | undefined;
+  return schema ? { schema: mergeAllOf(schema), mediaType } : undefined;
+}
+
 export function extractOperations(rawDoc: Record<string, any>): Operation[] {
   const doc = resolveRefs(rawDoc);
   const ops: Operation[] = [];
@@ -74,14 +111,15 @@ export function extractOperations(rawDoc: Record<string, any>): Operation[] {
           required: p.in === "path" ? true : Boolean(p.required),
           schema: { ...(p.schema ?? {}), ...(p.description ? { description: p.description } : {}) },
         }));
-      const json = op.requestBody?.content?.["application/json"];
+      const body = pickBody(op.requestBody?.content);
       ops.push({
         id: op.operationId ?? fallbackId(method, path),
         method: method.toUpperCase(),
         path,
         summary: op.summary,
         params,
-        body: json?.schema as JsonSchema | undefined,
+        body: body?.schema,
+        bodyMediaType: body?.mediaType,
         bodyRequired: Boolean(op.requestBody?.required),
       });
     }

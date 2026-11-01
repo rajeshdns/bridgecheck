@@ -90,36 +90,91 @@ export function checkFidelity({ operation: op, tool }: Match): Finding[] {
 
   const input = tool.inputSchema ?? {};
   const toolProps = input.properties ?? {};
+  const body = op.body;
+  const isBinaryBody = body?.format === "binary";
+  const isObjectBody = Boolean(body && !isBinaryBody && (body.properties || typesOf(body).includes("object")));
+  const bodyFields = isObjectBody ? Object.keys(body!.properties ?? {}) : [];
+
+  // Where does each parameter live in the tool? Usually under its own name, but bridges rename
+  // a parameter when it collides with a body field: "username" becomes "username__path".
+  const paramKey = new Map<string, string>();
+  for (const p of op.params) {
+    const alias = aliasesFor(p.name, p.in).find((a) => a in toolProps);
+    const collides = bodyFields.includes(p.name);
+    if (alias && (collides || !(p.name in toolProps))) {
+      paramKey.set(p.name, alias);
+      emit(
+        "info",
+        alias,
+        `${p.in[0].toUpperCase()}${p.in.slice(1)} parameter "${p.name}" is exposed as "${alias}"` +
+          (collides ? " because the request body also has a field with that name; check the agent can tell them apart." : "."),
+      );
+    } else {
+      paramKey.set(p.name, p.name);
+    }
+  }
+  const key = (name: string) => paramKey.get(name) ?? name;
 
   // Rebuild the operation's parameters as one object schema, as a bridge would see them.
   const paramSchema: JsonSchema = {
     type: "object",
-    properties: Object.fromEntries(op.params.map((p) => [p.name, p.schema])),
-    required: op.params.filter((p) => p.required).map((p) => p.name),
+    properties: Object.fromEntries(op.params.map((p) => [key(p.name), p.schema])),
+    required: op.params.filter((p) => p.required).map((p) => key(p.name)),
   };
 
-  if (!op.body) {
+  if (!body) {
     compareObject(paramSchema, input, "", emit);
     return findings;
   }
 
-  const bodyKey = BODY_KEYS.find((k) => toolProps[k] && (toolProps[k].properties || typesOf(toolProps[k]).includes("object")));
+  // Is the body nested under one property? Object bodies need an object-shaped container;
+  // arrays and binary uploads can only ever be nested.
+  const bodyKey = BODY_KEYS.find(
+    (k) => toolProps[k] && (!isObjectBody || toolProps[k].properties || typesOf(toolProps[k]).includes("object")),
+  );
+
   if (bodyKey) {
-    // Body nested under a single property, e.g. { petId, body: { name, status } }.
     compareObject(paramSchema, input, "", emit, [bodyKey]);
-    const toolBody = toolProps[bodyKey];
     if (op.bodyRequired && !(input.required ?? []).includes(bodyKey)) {
       emit("warning", bodyKey, "The API requires a request body but the tool marks it optional.");
     }
-    compareSchema(op.body, toolBody, bodyKey, emit);
-  } else {
-    // Body flattened into the top level alongside the parameters.
-    const merged: JsonSchema = {
-      type: "object",
-      properties: { ...(op.body.properties ?? {}), ...paramSchema.properties },
-      required: [...(op.bodyRequired ? (op.body.required ?? []) : []), ...(paramSchema.required ?? [])],
-    };
-    compareObject(merged, input, "", emit);
+    if (isBinaryBody) {
+      const t = typesOf(toolProps[bodyKey]);
+      if (t.length && !t.includes("string")) {
+        emit("warning", bodyKey, `The API takes a binary upload (${op.bodyMediaType}) but the tool declares ${t.join("|")}.`);
+      }
+    } else {
+      compareSchema(body, toolProps[bodyKey], bodyKey, emit);
+    }
+    return findings;
   }
+
+  if (!isObjectBody) {
+    compareObject(paramSchema, input, "", emit);
+    emit(
+      op.bodyRequired ? "error" : "warning",
+      "",
+      `The API takes a ${isBinaryBody ? "binary" : "non-object"} request body (${op.bodyMediaType}) but the tool has no property to carry it.`,
+    );
+    return findings;
+  }
+
+  // Body flattened into the top level alongside the parameters.
+  for (const p of op.params) {
+    if (key(p.name) === p.name && bodyFields.includes(p.name)) {
+      emit("warning", p.name, `Parameter "${p.name}" and a body field share this name; a flattened tool can carry only one of them.`);
+    }
+  }
+  const merged: JsonSchema = {
+    type: "object",
+    properties: { ...(body.properties ?? {}), ...paramSchema.properties },
+    required: [...(op.bodyRequired ? (body.required ?? []) : []), ...(paramSchema.required ?? [])],
+  };
+  compareObject(merged, input, "", emit);
   return findings;
+}
+
+/** Names bridges commonly give a parameter to avoid a clash: username__path, path_username, ... */
+function aliasesFor(name: string, location: string): string[] {
+  return [`${name}__${location}`, `${name}_${location}`, `${location}__${name}`, `${location}_${name}`];
 }

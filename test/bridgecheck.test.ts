@@ -147,3 +147,110 @@ test("summary line uses singular and plural correctly", () => {
   );
   assert.match(text, /1 error, 2 warnings, 1 info$/);
 });
+
+// Regression tests for false positives found running FastMCP 4.1.4 against Swagger Petstore v3.
+
+const userSchema = {
+  type: "object",
+  properties: { username: { type: "string" }, email: { type: "string" } },
+};
+
+test("petstore v3: a path parameter renamed to avoid a body-field clash is info, not an error", () => {
+  const op = {
+    id: "updateUser",
+    method: "PUT",
+    path: "/user/{username}",
+    params: [{ name: "username", in: "path" as const, required: true, schema: { type: "string" } }],
+    body: userSchema,
+    bodyMediaType: "application/json",
+    bodyRequired: false,
+  };
+  const tool = {
+    name: "updateUser",
+    inputSchema: {
+      type: "object",
+      required: ["username__path"],
+      properties: { username__path: { type: "string" }, username: { type: "string" }, email: { type: "string" } },
+    },
+  };
+  const f = checkFidelity({ operation: op, tool });
+  assert.deepEqual(f.map((x) => `${x.severity}|${x.path}`), ["info|username__path"]);
+});
+
+test("petstore v3: an array request body nested under 'body' is compared, not flagged", () => {
+  const op = {
+    id: "createUsersWithListInput",
+    method: "POST",
+    path: "/user/createWithList",
+    params: [],
+    body: { type: "array", items: userSchema },
+    bodyMediaType: "application/json",
+    bodyRequired: false,
+  };
+  const good = { name: op.id, inputSchema: { type: "object", properties: { body: { type: "array", items: userSchema } } } };
+  assert.deepEqual(checkFidelity({ operation: op, tool: good }), []);
+
+  const bad = { name: op.id, inputSchema: { type: "object", properties: { body: { type: "array", items: { type: "string" } } } } };
+  assert.deepEqual(checkFidelity({ operation: op, tool: bad }).map((x) => `${x.severity}|${x.path}`), ["error|body[]"]);
+});
+
+test("petstore v3: a binary upload body is read from the spec and accepted as a string 'body'", async () => {
+  const doc = {
+    openapi: "3.0.3",
+    info: { title: "t", version: "1" },
+    paths: {
+      "/pet/{petId}/uploadImage": {
+        post: {
+          operationId: "uploadFile",
+          parameters: [{ name: "petId", in: "path", required: true, schema: { type: "integer" } }],
+          requestBody: { content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } } },
+          responses: { "200": { description: "ok" } },
+        },
+      },
+    },
+  };
+  const [op] = extractOperations(doc);
+  assert.equal(op.bodyMediaType, "application/octet-stream");
+  const tool = {
+    name: "uploadFile",
+    inputSchema: { type: "object", required: ["petId"], properties: { petId: { type: "integer" }, body: { type: "string" } } },
+  };
+  assert.deepEqual(checkFidelity({ operation: op, tool }), []);
+
+  const missing = { name: "uploadFile", inputSchema: { type: "object", required: ["petId"], properties: { petId: { type: "integer" } } } };
+  assert.match(checkFidelity({ operation: op, tool: missing })[0].message, /binary request body/);
+});
+
+test("allOf request bodies are merged before comparison", async () => {
+  const doc = {
+    openapi: "3.0.3",
+    info: { title: "t", version: "1" },
+    paths: {
+      "/things": {
+        post: {
+          operationId: "createThing",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  allOf: [
+                    { type: "object", required: ["id"], properties: { id: { type: "integer" } } },
+                    { type: "object", properties: { label: { type: "string" } } },
+                  ],
+                },
+              },
+            },
+          },
+          responses: { "201": { description: "ok" } },
+        },
+      },
+    },
+  };
+  const [op] = extractOperations(doc);
+  const tool = {
+    name: "createThing",
+    inputSchema: { type: "object", required: ["id"], properties: { id: { type: "integer" }, label: { type: "string" } } },
+  };
+  assert.deepEqual(checkFidelity({ operation: op, tool }), []);
+});

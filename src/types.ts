@@ -46,6 +46,8 @@ export interface Operation {
   summary?: string;
   params: Param[];
   body?: JsonSchema;
+  /** Media type the body was read from, e.g. "application/json" or "application/octet-stream". */
+  bodyMediaType?: string;
   bodyRequired: boolean;
 }
 

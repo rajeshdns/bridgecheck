@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import type { McpTool } from "./types.ts";
 
 const PROTOCOL_VERSION = "2025-06-18";
-const CLIENT_INFO = { name: "bridgecheck", version: "0.1.1" };
+const CLIENT_INFO = { name: "bridgecheck", version: "0.1.2" };
 
 interface RpcResponse {
   jsonrpc: "2.0";

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 (2026-11-01)
+
+Fixes four false positives found by running FastMCP 4.1.4 against the Swagger Petstore v3 spec.
+
+- Parameters renamed to avoid a clash with a body field (for example `username` becoming
+  `username__path`) are now paired and reported as info instead of an error.
+- Array request bodies nested under `body` are compared item by item instead of flagged.
+- Binary uploads (`application/octet-stream`, images, PDF) and form bodies are read from the spec;
+  a string `body` property is accepted for binary uploads.
+- `allOf` request bodies are merged before comparison.
+
 ## 0.1.1 (2026-11-01)
 
 - New **spec** check: flags missing `responses`, undefined path parameters, duplicate operationIds
