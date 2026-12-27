@@ -2,6 +2,15 @@
   "name": "bridgecheck",
   "version": "0.1.2",
   "description": "Vendor-neutral tester for API-to-MCP bridges: checks that the MCP tools a bridge generates are faithful to, and as safe as, the API they wrap.",
+  "author": "Rajesh Kumar <rajesh@drajeshkumar.com> (https://drajeshkumar.com)",
+  "homepage": "https://github.com/rajeshdns/bridgecheck#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rajeshdns/bridgecheck.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rajeshdns/bridgecheck/issues"
+  },
   "type": "module",
   "bin": {
     "bridgecheck": "./src/cli.ts"
@@ -14,6 +23,10 @@
   },
   "engines": {
     "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "typescript": "^6.0.3"
   },
   "keywords": [
     "mcp",

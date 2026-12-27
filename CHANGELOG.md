@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Project metadata for the public release: author, repository, homepage and issue links.
+- `npm run typecheck` now works: TypeScript and Node type definitions are dev dependencies, and CI runs the type check.
+- Added CONTRIBUTING.md and SECURITY.md.
+
 ## 0.1.2 (2026-11-01)
 
 Fixes four false positives found by running FastMCP 4.1.4 against the Swagger Petstore v3 spec.

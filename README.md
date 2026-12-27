@@ -42,7 +42,7 @@ petstore_adminReset
 Requires Node.js 22.18 or later. No dependencies to install.
 
 ```bash
-git clone <repo-url> && cd bridgecheck
+git clone https://github.com/rajeshdns/bridgecheck.git && cd bridgecheck
 npm run demo        # runs against the bundled drifted Petstore bridge
 npm test
 ```
@@ -102,6 +102,11 @@ Exit codes: `0` nothing at or above `--fail-on`, `1` findings, `2` could not run
   never calls a tool, so it is safe to point at production endpoints.
 - **Vendor-neutral.** No bridge or gateway gets special treatment; vendor-specific behaviour belongs
   in fixtures and benchmark results, not in the checks.
+
+## Contributing and security
+
+Bug reports, false positives and new bridge fixtures are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
 ## Authorship
 
