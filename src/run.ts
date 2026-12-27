@@ -2,6 +2,7 @@
 
 import { checkFidelity } from "./checks/fidelity.ts";
 import { checkSpecValidity } from "./checks/spec-validity.ts";
+import { checkUsability } from "./checks/usability.ts";
 import { checkWriteSafety } from "./checks/write-safety.ts";
 import { matchTools } from "./match.ts";
 import { connectHttp, connectStdio, listTools } from "./mcp-client.ts";
@@ -26,6 +27,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     const { matches, findings: matchFindings } = matchTools(operations, tools);
     const findings = [...specFindings, ...matchFindings];
     for (const m of matches) findings.push(...checkFidelity(m), ...checkWriteSafety(m));
+    findings.push(...checkUsability(tools));
     return { server, operations: operations.length, tools: tools.length, matched: matches.length, findings };
   } finally {
     await conn.close();
