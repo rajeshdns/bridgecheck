@@ -10,7 +10,9 @@ export async function loadSpec(path: string): Promise<Record<string, any>> {
   if (/\.ya?ml$/i.test(path)) {
     let yaml: any;
     try {
-      yaml = await import("yaml");
+      // Optional dependency: a variable specifier keeps it out of type checking.
+      const yamlModule = "yaml";
+      yaml = await import(yamlModule);
     } catch {
       throw new Error(
         `YAML specs need the optional "yaml" package (npm install yaml), or pass a JSON spec.`,
