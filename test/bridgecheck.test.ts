@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { checkFidelity } from "../src/checks/fidelity.ts";
 import { checkWriteSafety } from "../src/checks/write-safety.ts";
 import { checkSpecValidity } from "../src/checks/spec-validity.ts";
+import { checkUsability } from "../src/checks/usability.ts";
 import { exitCode, formatText } from "../src/report.ts";
 import { run } from "../src/run.ts";
 import { extractOperations, loadSpec } from "../src/spec.ts";
@@ -24,6 +25,10 @@ test("finds every drift planted in the demo bridge, and nothing else", async () 
     "error|write-safety|petstore_deletePet|",
     "error|write-safety|petstore_updatePet|",
     "info|coverage|placeOrder|",
+    "info|usability|petstore_createPet|",
+    "info|usability|petstore_deletePet|",
+    "info|usability|petstore_getPetById|",
+    "info|usability|petstore_listPets|",
     "info|write-safety|petstore_listPets|",
     "warning|coverage|petstore_adminReset|",
     "warning|fidelity|petstore_createPet|ownerEmail",
@@ -86,6 +91,7 @@ test("works over Streamable HTTP with a session id and an event-stream response"
             tools: [
               {
                 name: "getPetById",
+                description: "Fetch one pet by its numeric id, including its status and tags.",
                 inputSchema: { type: "object", properties: { petId: { type: "integer" } }, required: ["petId"] },
                 annotations: { readOnlyHint: true },
               },
@@ -253,4 +259,77 @@ test("allOf request bodies are merged before comparison", async () => {
     inputSchema: { type: "object", required: ["id"], properties: { id: { type: "integer" }, label: { type: "string" } } },
   };
   assert.deepEqual(checkFidelity({ operation: op, tool }), []);
+});
+
+// ---------- usability ----------
+
+const obj = (properties: Record<string, any>, required: string[] = []): any => ({ type: "object", properties, required });
+const usability = (tools: object[]) => checkUsability(tools as never).map((f) => `${f.severity}|${f.tool}|${f.path ?? ""}`);
+
+test("usability: a well-described tool produces no findings", () => {
+  const tool = {
+    name: "find_overdue_invoices",
+    description: "Count and summarise a customer's unpaid invoices past their due date. Read-only.",
+    inputSchema: obj({
+      customer_id: { type: "string", description: "10-digit ERP customer number; call find_customer first" },
+      since: { type: "string", format: "date" },
+      status: { type: "string", enum: ["overdue", "disputed"] },
+    }),
+  };
+  assert.deepEqual(usability([tool]), []);
+});
+
+test("usability: a missing description is a warning", () => {
+  assert.deepEqual(usability([{ name: "getOrder", inputSchema: obj({}) }]), ["warning|getOrder|"]);
+});
+
+test("usability: a description that only repeats the name is info", () => {
+  const f = checkUsability([{ name: "petstore_getPetById", description: "Get pet by ID", inputSchema: obj({}) }]);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].severity, "info");
+  assert.match(f[0].message, /only repeats the tool name/);
+});
+
+test("usability: a description that points to documentation is a warning", () => {
+  const tool = { name: "searchCustomers", description: "Search customers. See integration guide section 4.2.", inputSchema: obj({}) };
+  assert.deepEqual(usability([tool]), ["warning|searchCustomers|"]);
+});
+
+test("usability: tools sharing one description are both flagged", () => {
+  const a = { name: "createOrder", description: "Order operation", inputSchema: obj({}) };
+  const b = { name: "cancelOrder", description: "Order operation", inputSchema: obj({}) };
+  assert.deepEqual(usability([a, b]).sort(), ["warning|cancelOrder|", "warning|createOrder|"]);
+});
+
+test("usability: petstore v3 username__path next to body.username is a warning", () => {
+  const tool = {
+    name: "updateUser",
+    description: "Replace a user's profile, looked up by their current username.",
+    inputSchema: obj(
+      { username__path: { type: "string" }, body: obj({ username: { type: "string" }, email: { type: "string" } }) },
+      ["username__path"],
+    ),
+  };
+  assert.deepEqual(usability([tool]), ["warning|updateUser|username__path"]);
+});
+
+test("usability: a renamed parameter with no twin is not flagged", () => {
+  const tool = { name: "getUser", description: "Fetch one user's public profile.", inputSchema: obj({ username__path: { type: "string" } }) };
+  assert.deepEqual(usability([tool]), []);
+});
+
+test("usability: a bare 'id' is flagged until it is described", () => {
+  const vague = { name: "getCustomer", description: "Fetch one customer record from the CRM.", inputSchema: obj({ id: { type: "string" } }) };
+  assert.deepEqual(usability([vague]), ["info|getCustomer|id"]);
+  const clear = { ...vague, inputSchema: obj({ id: { type: "string", description: "CRM account number, e.g. ACC-104233" } }) };
+  assert.deepEqual(usability([clear]), []);
+});
+
+test("usability: a date-like string with no format is info", () => {
+  const tool = {
+    name: "listPayments",
+    description: "List payments received in a period, newest first.",
+    inputSchema: obj({ fromDate: { type: "string" }, until: { type: "string", format: "date-time" }, limit: { type: "integer" } }),
+  };
+  assert.deepEqual(usability([tool]), ["info|listPayments|fromDate"]);
 });

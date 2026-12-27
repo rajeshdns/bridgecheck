@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New **usability** check: flags what makes a tool hard for an AI agent to use. Missing descriptions,
+  descriptions that only repeat the tool name or point to documentation the agent cannot read, tools
+  sharing one description, near-identical parameters (for example `username__path` beside `username`),
+  and bare `id`-style or date parameters with no description or format. Warnings and info only.
+
 - Project metadata for the public release: author, repository, homepage and issue links.
 - `npm run typecheck` now works: TypeScript and Node type definitions are dev dependencies, and CI runs the type check.
 - Added CONTRIBUTING.md and SECURITY.md.

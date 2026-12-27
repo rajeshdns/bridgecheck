@@ -2,7 +2,7 @@
 
 export type Severity = "error" | "warning" | "info";
 
-export type CheckId = "spec" | "coverage" | "fidelity" | "write-safety";
+export type CheckId = "spec" | "coverage" | "fidelity" | "write-safety" | "usability";
 
 export interface Finding {
   check: CheckId;
